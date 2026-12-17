@@ -20,8 +20,40 @@ aplicarTema(temaSalvo || (matchMedia('(prefers-color-scheme: dark)').matches ? '
 
 /* ------------------------------------------------------------------ dados */
 const D = window.DADOS;
-const TIPS = D.tipologias;
 const IN = D.in;
+/* Itens do Anexo II da IN sem tipologia correspondente na Lei 14.249/2010:
+   entram na busca como enquadramento direto pela IN (sempre enviados ao SAIP). */
+const SINONIMOS_IN = {
+  4: 'manutenção pista pátio aeroporto aeródromo', 5: 'replantio reflorestamento sem revolvimento',
+  14: 'subestação parque eólico', 15: 'ampliação subestação parque eólico', 16: 'estrada acesso parque eólico ampliação',
+  19: 'manutenção termelétrica usina térmica', 21: 'geração distribuída solar fotovoltaica telhado microgeração minigeração placas',
+  24: 'manutenção subestação estação transformadora', 25: 'usina etanol biodiesel biocombustível álcool',
+  35: 'aterro sanitário lixão grande porte resíduos', 36: 'reservatório amortecimento cheias piscinão bacia de retenção drenagem',
+  37: 'manutenção reservatório amortecimento cheias', 38: 'posteamento poste rede elétrica baixa tensão',
+  39: 'subestação urbana estação transformadora pequena', 40: 'subestação urbana estação transformadora grande',
+  42: 'ampliação rede subterrânea energia dados leito existente', 43: 'rede de gás gás encanado gasoduto urbano distribuição de gás',
+  44: 'ampliação rede de gás leito existente', 48: 'adutora rede de água esgoto fora de via pública rural',
+  56: 'sísmica sondagem furo estudo sísmico petróleo gás', 57: 'poço exploratório furo exploração petróleo gás',
+  60: 'duto gasoduto oleoduto leito existente', 66: 'açude barragem barreiro pequeno porte barramento',
+  71: 'transposição integração de bacias canal', 72: 'eclusa transposição de desnível', 73: 'canteiro jazida empréstimo bota-fora recursos hídricos',
+  77: 'perímetro irrigado projeto público de irrigação', 79: 'adutora rede de abastecimento faixa de domínio rodovia',
+  81: 'manutenção microdrenagem bueiro galeria', 82: 'manutenção perímetro irrigado projeto público de irrigação',
+  84: 'manutenção eclusa', 87: 'manutenção açude barragem dique', 88: 'manutenção transposição integração de bacias',
+  91: 'recuperação bacia hidrográfica', 92: 'recuperação bacia hidrográfica grande', 94: 'duplicação rodovia fora da faixa de domínio',
+  104: 'duplicação metrô trem ferrovia urbana fora da faixa', 110: 'terceira via BRT corredor de ônibus manutenção via faixa de domínio',
+  111: 'terceira via BRT corredor de ônibus fora da faixa', 116: 'teleférico bondinho funicular plano inclinado elevador',
+};
+const ITENS_LIGADOS = new Set(D.tipologias.flatMap(t => t.linhas.flatMap(l => [l.in, ...l.outros])).filter(Boolean));
+const DIRETOS = Object.keys(IN).map(Number).filter(n => !ITENS_LIGADOS.has(n)).sort((a, b) => a - b).map(n => ({
+  id: 'IN-' + n, anexo: 'IN', codigo: String(n), direto: true,
+  tabela: 'Item da IN sem tipologia na lei estadual',
+  descricao: `${IN[n].tipo}: ${IN[n].det}${IN[n].sub ? ' (' + IN[n].sub + ')' : ''}`,
+  parametro: '', unidade: null, semSolo: false, sinonimos: SINONIMOS_IN[n] || '',
+  linhas: [{faixa: 'Todos', intervalos: null, in: n, outros: [], relacao: 'Direta', situacao: 'enviar',
+    justRelacao: 'Este tipo de empreendimento está no Anexo II da IN IPHAN nº 06/2025, mas não tem tipologia correspondente na Lei Estadual nº 14.249/2010. O enquadramento é feito diretamente pelo item da IN, e nenhuma regra da lista retira esse tipo de empreendimento da demanda.',
+    justRetirada: ''}],
+}));
+const TIPS = [...D.tipologias, ...DIRETOS];
 const PORID = Object.fromEntries(TIPS.map(t => [t.id, t]));
 
 const CFG = {
@@ -56,7 +88,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const fmt = (n, d = 0) => Number(n).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
 const hoje = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
-const rotTip = t => `${t.anexo === 'II' ? 'Anexo II – ' : ''}${t.codigo}`;
+const rotTip = t => t.direto ? `Item ${t.codigo} da IN` : `${t.anexo === 'II' ? 'Anexo II – ' : ''}${t.codigo}`;
 const itemTxt = n => { const i = IN[n]; return i ? `${i.tipo}: ${i.det}${i.sub ? ' (' + i.sub + ')' : ''}` : ''; };
 const itemCurto = n => { const i = IN[n]; if (!i) return ''; const d = i.det.length > 70 ? i.det.slice(0, 68).replace(/\s+\S*$/, '') + '…' : i.det; return `${d}${i.sub ? ' (' + i.sub + ')' : ''}`; };
 function semRelacao(txt) {
@@ -122,11 +154,19 @@ function procurar(texto, limite = 6) {
 }
 
 function porCodigo(txt) {
+  const mi = norm(txt).match(/^\s*(?:in|item)\s*(?:n[ºo°.]?\s*)?(\d{1,3})\s*$/);
+  if (mi) {
+    const n = Number(mi[1]);
+    if (!IN[n]) return [];
+    // item sem tipologia na lei: enquadramento direto; com tipologia: as tipologias ligadas a ele
+    return TIPS.filter(t => t.linhas.some(l => l.in === n || l.outros.includes(n)))
+      .sort((a, b) => (b.linhas.some(l => l.in === n) ? 1 : 0) - (a.linhas.some(l => l.in === n) ? 1 : 0));
+  }
   const m = norm(txt).replace(/anexo/g, ' ').match(/^\s*(ii|i)?\s*[-–]?\s*(\d+(?:\.\d+)*)\s*(ii|i)?\s*$/);
   if (!m) return [];
   const anexo = (m[1] || m[3] || '').toUpperCase();
   const cod = m[2];
-  return TIPS.filter(t => (t.codigo === cod || t.codigo.startsWith(cod + '.')) && (!anexo || t.anexo === anexo))
+  return TIPS.filter(t => !t.direto && (t.codigo === cod || t.codigo.startsWith(cod + '.')) && (!anexo || t.anexo === anexo))
              .sort((a, b) => (a.codigo === cod ? -1 : 0) - (b.codigo === cod ? -1 : 0));
 }
 
@@ -159,20 +199,24 @@ function mostrarSugestoes() {
   const lista = [...cods, ...txt].slice(0, 8);
   ul.innerHTML = lista.length
     ? lista.map(t => `<li><button type="button" data-id="${esc(t.id)}">${sugestaoHTML(t)}</button></li>`).join('')
-    : '<li class="dica">Nenhuma tipologia encontrada. Tente outra palavra ou use “Quero descrever a obra”.</li>';
+    : '<li class="dica">Nenhuma tipologia encontrada. Tente outra palavra, o número de um item da IN (por exemplo, “IN 116”) ou use “Quero descrever a obra”.</li>';
 }
 
 function inferir() {
   const txt = $('#descr').value.trim();
   const out = $('#inferencia');
   if (txt.length < 4) { out.innerHTML = '<p class="aviso">Escreva uma descrição com algumas palavras sobre a obra.</p>'; return; }
-  const res = procurar(txt, 5);
+  const todos = procurar(txt, 40);
   const med = medidaNoTexto(txt);
-  if (!res.length) { out.innerHTML = '<p class="aviso">Não encontrei tipologia parecida. Tente usar palavras como “loteamento”, “galpão”, “estrada”, “posto de combustível” ou consulte a lista completa.</p>'; return; }
-  const max = res[0].s;
+  if (!todos.length) { out.innerHTML = '<p class="aviso">Não encontrei tipologia parecida. Tente usar palavras como “loteamento”, “galpão”, “estrada”, “posto de combustível” ou consulte a lista completa.</p>'; return; }
+  const max = todos[0].s;
+  const lei = todos.filter(r => !r.t.direto).slice(0, 5);
+  const diretos = todos.filter(r => r.t.direto && r.s >= max * 0.5).slice(0, 3);
+  const cand = r => `<button type="button" class="cand" data-id="${esc(r.t.id)}">${sugestaoHTML(r.t,
+      `<span class="barra" title="Semelhança"><i style="width:${Math.max(8, Math.round(100 * r.s / max))}%"></i></span><span class="sub">Termos em comum: ${esc(r.achou.join(', '))}</span>`)}</button>`;
   out.innerHTML = `<p class="dica">Tipologias mais parecidas com a descrição, da mais provável para a menos provável. Escolha a que corresponde à obra.${med ? ' Medida encontrada no texto: <b>' + (med.tipo === 'area' ? fmt(med.m2) + ' m²' : fmt(med.m) + ' m') + '</b>.' : ''}</p>` +
-    res.map(r => `<button type="button" class="cand" data-id="${esc(r.t.id)}">${sugestaoHTML(r.t,
-      `<span class="barra" title="Semelhança"><i style="width:${Math.max(8, Math.round(100 * r.s / max))}%"></i></span><span class="sub">Termos em comum: ${esc(r.achou.join(', '))}</span>`)}</button>`).join('');
+    (lei.length ? lei.map(cand).join('') : '<p class="dica">Nenhuma tipologia da lei estadual parecida.</p>') +
+    (diretos.length ? `<p class="dica sep-in"><b>Itens da IN sem tipologia na lei estadual.</b> Se a obra for um destes, o enquadramento é direto pelo item da IN.</p>` + diretos.map(cand).join('') : '');
   out.dataset.medida = med ? JSON.stringify(med) : '';
 }
 
@@ -183,7 +227,7 @@ function escolher(id, opts = {}) {
   Object.assign(S, {tip: t, li: null, item: null, valor: null, solo: t.semSolo ? 'nao' : null, medirPorte: false});
   $('#sugestoes').innerHTML = '';
   $('#p2').hidden = false;
-  $('#tip-escolhida').innerHTML = `<div><p class="cod">${esc(rotTip(t))} · ${esc(t.tabela)}</p><p><b>${esc(t.descricao)}</b></p><p class="dica">Porte medido por: ${esc(t.parametro || '—')}</p></div><button type="button" id="btn-trocar" class="btn sec">Trocar tipologia</button>`;
+  $('#tip-escolhida').innerHTML = `<div><p class="cod">${esc(rotTip(t))} · ${esc(t.tabela)}</p><p><b>${esc(t.descricao)}</b></p><p class="dica">${t.direto ? 'Item do Anexo II da IN IPHAN nº 06/2025 sem tipologia correspondente na Lei Estadual nº 14.249/2010.' : 'Porte medido por: ' + esc(t.parametro || '—')}</p></div><button type="button" id="btn-trocar" class="btn sec">Trocar tipologia</button>`;
   if (t.linhas.length === 1) S.li = 0;
   renderPorte();
   if (opts.medida && t.unidade && opts.medida.tipo === t.unidade.tipo) definirValor(converte(opts.medida, t.unidade.un));
@@ -215,7 +259,9 @@ function renderPorte() {
   const t = S.tip, box = $('#porte');
   const numerica = t.linhas.some(l => l.intervalos);
   if (t.linhas.length === 1) {
-    box.innerHTML = `<p class="ok">O porte não muda o enquadramento desta tipologia (${esc(faixaTxt(t.linhas[0]))}).</p>`;
+    box.innerHTML = t.direto
+      ? `<p class="ok">Enquadramento direto pelo item ${t.codigo} da IN, nível ${esc(IN[t.codigo].nivel)}. Não há faixa de porte da lei estadual para este tipo de empreendimento.</p>`
+      : `<p class="ok">O porte não muda o enquadramento desta tipologia (${esc(faixaTxt(t.linhas[0]))}).</p>`;
   } else {
     const un = t.unidade ? UN[t.unidade.un] : '';
     box.innerHTML = (numerica ? `
@@ -261,7 +307,9 @@ function veredito() {
   let h = '', p = '';
   if (l.situacao === 'enviar') {
     h = 'Deve ser enviado ao SAIP';
-    p = `Enquadramento: item ${n} do Anexo II da IN IPHAN nº 06/2025, nível ${i.nivel}.`;
+    p = t.direto
+      ? `Enquadramento direto: item ${n} do Anexo II da IN IPHAN nº 06/2025, nível ${i.nivel}. Não há tipologia correspondente na Lei nº 14.249/2010.`
+      : `Enquadramento: item ${n} do Anexo II da IN IPHAN nº 06/2025, nível ${i.nivel}.`;
   } else if (l.situacao === 'outros') {
     h = 'Deve ser enviado ao SAIP na categoria “Outros”';
     p = 'Não há item da IN que descreva esta tipologia. Informe a tipologia da lei e descreva a obra; o IPHAN define o nível com base nos critérios do Anexo I (art. 9º, § 8º, da IN).';
@@ -278,8 +326,8 @@ function renderResultado() {
   $('#res').innerHTML = `
     <div class="veredito ${l.situacao}"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>
     <dl class="ficha">
-      <div><dt>Tipologia da lei</dt><dd>${esc(rotTip(t))} – ${esc(t.descricao)}</dd></div>
-      <div><dt>Faixa de porte</dt><dd>${esc(faixaTxt(l))}${t.unidade && l.intervalos ? ' ' + UN[t.unidade.un] : ''}${S.valor != null ? '<br><small>Valor informado: ' + fmt(S.valor, 2) + ' ' + (t.unidade ? UN[t.unidade.un] : '') + '</small>' : ''}</dd></div>
+      <div><dt>Tipologia da lei</dt><dd>${t.direto ? 'Sem tipologia correspondente na Lei nº 14.249/2010' : esc(rotTip(t)) + ' – ' + esc(t.descricao)}</dd></div>
+      <div><dt>Faixa de porte</dt><dd>${t.direto ? 'Não se aplica' : esc(faixaTxt(l))}${t.unidade && l.intervalos ? ' ' + UN[t.unidade.un] : ''}${S.valor != null ? '<br><small>Valor informado: ' + fmt(S.valor, 2) + ' ' + (t.unidade ? UN[t.unidade.un] : '') + '</small>' : ''}</dd></div>
       <div><dt>Item da IN</dt><dd>${n ? `<span class="grande">${n}</span><br>${esc(itemTxt(n))}` : (l.situacao === 'outros' ? '“Outros”' : 'Sem item correspondente')}</dd></div>
       <div><dt>Nível</dt><dd>${i && l.situacao !== 'dispensada' ? `<span class="grande">${esc(i.nivel)}</span><br>${esc(NIVEIS[i.nivel]?.pede || '')}` : (i ? `Nível ${esc(i.nivel)} se houver envio` : 'Definido pelo IPHAN')}</dd></div>
     </dl>
@@ -731,8 +779,8 @@ function textoResumo() {
   const linhas = [
     'LicPatr – consulta de enquadramento em Pernambuco (Lei 14.249/2010 × IN IPHAN 06/2025)',
     `Data: ${hoje()} · Lista de enquadramento: versão ${D.versao}`,
-    `Tipologia: ${rotTip(t)} – ${t.descricao}`,
-    `Faixa de porte: ${faixaTxt(l)}${S.valor != null ? ` (valor informado: ${fmt(S.valor, 2)} ${t.unidade ? UN[t.unidade.un] : ''})` : ''}`,
+    t.direto ? `Tipologia: sem tipologia na Lei 14.249/2010 – enquadramento direto pelo item ${t.codigo} da IN` : `Tipologia: ${rotTip(t)} – ${t.descricao}`,
+    `Faixa de porte: ${t.direto ? 'não se aplica' : faixaTxt(l)}${S.valor != null ? ` (valor informado: ${fmt(S.valor, 2)} ${t.unidade ? UN[t.unidade.un] : ''})` : ''}`,
     `Situação na lista: ${SIT[l.situacao].tag}`,
     `Item da IN: ${n ? n + ' – ' + itemTxt(n) + ' (nível ' + IN[n].nivel + ')' : (l.situacao === 'outros' ? '“Outros”' : 'sem item correspondente')}`,
   ];
@@ -790,7 +838,7 @@ function renderLista() {
   $('#f-total').textContent = `${linhas.length} linha${linhas.length === 1 ? '' : 's'} de ${new Set(linhas.map(([t]) => t.id)).size} tipologia(s). Clique numa linha para abrir a consulta.`;
   const cab = ['Código', 'Tipologia', 'Faixa de porte', 'Item da IN', 'Nível', 'Situação'];
   $('#tabela tbody').innerHTML = linhas.map(([t, l, i]) => {
-    const cel = [esc(rotTip(t)), esc(t.descricao), esc(faixaTxt(l)), l.in ? `<span title="${esc(itemTxt(l.in))}">${l.in} – ${esc(itemCurto(l.in))}</span>` : '—', l.in ? esc(IN[l.in].nivel) : '—', `<span class="tag ${l.situacao}">${SIT[l.situacao].tag}</span>`];
+    const cel = [esc(rotTip(t)), esc(t.descricao), t.direto ? 'Não se aplica' : esc(faixaTxt(l)), l.in ? `<span title="${esc(itemTxt(l.in))}">${l.in} – ${esc(itemCurto(l.in))}</span>` : '—', l.in ? esc(IN[l.in].nivel) : '—', `<span class="tag ${l.situacao}">${SIT[l.situacao].tag}</span>`];
     return `<tr data-id="${esc(t.id)}" data-i="${i}" tabindex="0">${cel.map((c, k) => `<td data-l="${cab[k]}">${c}</td>`).join('')}</tr>`;
   }).join('');
 }

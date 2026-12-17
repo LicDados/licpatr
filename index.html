@@ -45,7 +45,7 @@
 
     <div id="modo-codigo">
       <label for="busca">Código ou nome da tipologia na Lei nº 14.249/2010</label>
-      <input id="busca" type="search" autocomplete="off" placeholder="Ex.: 5.3, loteamento, II 1.6, posto de combustível">
+      <input id="busca" type="search" autocomplete="off" placeholder="Ex.: 5.3, loteamento, II 1.6, IN 116, posto de combustível">
       <p class="dica">Os códigos do Anexo II (autorizações) começam com “II”, por exemplo “II 1.6”.</p>
       <ul id="sugestoes" class="sugestoes" aria-live="polite"></ul>
     </div>
@@ -135,7 +135,7 @@
   <h2>Lista de tipologias e enquadramento</h2>
   <div class="filtros">
     <label>Buscar <input id="f-txt" type="search" placeholder="código, nome ou item da IN"></label>
-    <label>Anexo da lei <select id="f-anexo"><option value="">Todos</option><option value="I">Anexo I (atividades)</option><option value="II">Anexo II (autorizações)</option></select></label>
+    <label>Anexo da lei <select id="f-anexo"><option value="">Todos</option><option value="I">Anexo I (atividades)</option><option value="II">Anexo II (autorizações)</option><option value="IN">Itens da IN sem tipologia na lei</option></select></label>
     <label>Situação <select id="f-sit"><option value="">Todas</option><option value="enviar">Enviar ao SAIP</option><option value="outros">Enviar ao SAIP como “Outros”</option><option value="dispensada">Dispensada</option></select></label>
   </div>
   <p id="f-total" class="dica"></p>
@@ -154,6 +154,9 @@
     <li><b class="tag outros">Enviar ao SAIP como “Outros”</b> Não há item da IN que descreva a tipologia, mas ela pode afetar o patrimônio arqueológico. O IPHAN define o nível pelos critérios do Anexo I (art. 9º, § 8º, da IN).</li>
     <li><b class="tag dispensada">Dispensada</b> A tipologia, ou a faixa de porte, tem baixo impacto ao patrimônio ou não tem item na IN. Não precisa de consulta individual, salvo na situação do raio de 2 km.</li>
   </ul>
+
+  <h3>Itens da IN sem tipologia na lei estadual</h3>
+  <p>Quarenta itens do Anexo II da IN não têm tipologia correspondente na Lei nº 14.249/2010, como teleférico, eclusa, transposição de bacias, furos para estudo sísmico e geração fotovoltaica distribuída. Esses empreendimentos são enviados ao SAIP diretamente no item da IN. A busca por descrição mostra esses itens à parte, e a busca por código aceita o número do item, por exemplo “IN 116”.</p>
 
   <h3>Verificação de sítios arqueológicos (raio de 2 km)</h3>
   <p>Para as tipologias dispensadas, a ferramenta pergunta se a obra altera as condições vigentes do solo (escavação, terraplenagem, corte, aterro, fundações, abertura de vias, retirada de vegetação com destoca). Se altera, ela traça um raio de 2 km a partir da área do empreendimento e procura sítios arqueológicos na camada “Sítios Arqueológicos” (SICG:sitios) do GeoServer do IPHAN.</p>
